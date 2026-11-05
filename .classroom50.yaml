@@ -1,0 +1,12 @@
+schema: "classroom50/repo-config/v1"
+classroom: "2026-spring-boot"
+assignment: "term-project"
+owner:
+  username: "Junseung0526"
+  id: 79156923
+  accepted_at: "2026-11-05T00:25:25Z"
+source:
+  owner: "yc-lectures"
+  owner_id: 232481510
+  repo: "2026-spring-proj-backend"
+  branch: "main"
