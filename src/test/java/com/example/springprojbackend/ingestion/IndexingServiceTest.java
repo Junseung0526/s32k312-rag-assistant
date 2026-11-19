@@ -47,13 +47,13 @@ class IndexingServiceTest {
 
     @Test
     void indexesThenSkipsSameFileThenReindexesChangedFile() throws Exception {
-        var first = service.index("a.md", "# T\nhello".getBytes());
+        var first = service.index("a.md", "# T\nhello hello hello hello hello".getBytes());
         assertFalse(first.skipped());
         assertEquals(1, chunkCount());
 
-        assertTrue(service.index("a.md", "# T\nhello".getBytes()).skipped());
+        assertTrue(service.index("a.md", "# T\nhello hello hello hello hello".getBytes()).skipped());
 
-        var changed = service.index("a.md", "# T\nhello world\n# U\nbye".getBytes());
+        var changed = service.index("a.md", "# T\nhello world hello world hello\n# U\nbye bye bye bye bye bye bye bye".getBytes());
         assertFalse(changed.skipped());
         assertEquals(first.documentId(), changed.documentId());
         assertEquals(2, chunkCount());
@@ -61,10 +61,10 @@ class IndexingServiceTest {
 
     @Test
     void embeddingFailureKeepsOldChunks() throws Exception {
-        service.index("a.md", "# T\nhello".getBytes());
+        service.index("a.md", "# T\nhello hello hello hello hello".getBytes());
         fail = true;
-        assertThrows(IllegalStateException.class, () -> service.index("a.md", "# T\nchanged".getBytes()));
+        assertThrows(IllegalStateException.class, () -> service.index("a.md", "# T\nchanged changed changed changed".getBytes()));
         assertEquals(1, chunkCount());
-        assertEquals("hello", jdbc.sql("SELECT content FROM document_chunk").query(String.class).single());
+        assertEquals("hello hello hello hello hello", jdbc.sql("SELECT content FROM document_chunk").query(String.class).single());
     }
 }
