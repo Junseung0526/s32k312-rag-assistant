@@ -35,3 +35,7 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### env / 원본 문서 ###
+.env
+*.pdf
