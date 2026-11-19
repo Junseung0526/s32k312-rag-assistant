@@ -34,6 +34,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // 테스트가 문서를 지우므로 개발 DB와 분리한다. CI에서는 TEST_DB_URL로 덮어쓴다.
+    environment 'DB_URL', System.getenv('TEST_DB_URL') ?: 'jdbc:postgresql://localhost:5434/rag_test'
     finalizedBy 'jacocoTestReport'
 }
 
