@@ -80,6 +80,13 @@ class ControllerTest {
     }
 
     @Test
+    void queryAcceptsQueryParamWhenBodyMissing() throws Exception {
+        when(rag.answer("hi")).thenReturn("답");
+        mvc.perform(get("/api/v1/query").param("query", "hi"))
+                .andExpect(jsonPath("$.status").value("success")).andExpect(jsonPath("$.content").value("답"));
+    }
+
+    @Test
     void queryFailureAndBlankReturnFailStatus() throws Exception {
         when(rag.answer("boom")).thenThrow(new IllegalStateException("x"));
         mvc.perform(get("/api/v1/query").contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"boom\"}"))
