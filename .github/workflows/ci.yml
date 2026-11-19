@@ -60,19 +60,21 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: docker
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # 저장소 Variables에 DEPLOY_ENABLED=true를 등록해야 배포한다.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
     steps:
       - uses: actions/checkout@v4
       - name: SSH 키 설정
         run: |
           install -m 700 -d ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -p "${{ secrets.DEPLOY_PORT || 22 }}" "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+          # 서버 호스트 키는 미리 시크릿에 넣어 두고 검증한다(ssh-keyscan은 MITM에 취약).
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
       - name: compose 파일 전송
-        run: scp -P "${{ secrets.DEPLOY_PORT || 22 }}" docker-compose.prod.yml "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_DIR }}/docker-compose.yml"
+        run: scp -o StrictHostKeyChecking=yes -P "${{ secrets.DEPLOY_PORT || 22 }}" docker-compose.prod.yml "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_DIR }}/docker-compose.yml"
       - name: 배포
         run: |
-          ssh -p "${{ secrets.DEPLOY_PORT || 22 }}" "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" bash -s <<'EOF'
+          ssh -o StrictHostKeyChecking=yes -p "${{ secrets.DEPLOY_PORT || 22 }}" "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" bash -s <<'EOF'
           set -e
           cd "${{ secrets.DEPLOY_DIR }}"
           # 직전 이미지 태그를 남겨 롤백에 쓴다.
