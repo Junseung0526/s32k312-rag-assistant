@@ -1,0 +1,35 @@
+# 배포 서버용. 서버의 같은 폴더에 .env(DB_PASSWORD, APP_JWT, LLM_API_KEY, LLM_MODEL, TUNNEL_TOKEN)가 있어야 한다.
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rag
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      retries: 10
+  app:
+    image: ${APP_IMAGE:?APP_IMAGE must be set}
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/rag
+      DB_PASSWORD: ${DB_PASSWORD}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-yc-gemma-4-26b-a4b}
+      APP_JWT: ${APP_JWT:?APP_JWT must be set}
+    ports: ["127.0.0.1:8080:8080"]
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN must be set}
+    depends_on: [app]
+volumes:
+  pgdata:
