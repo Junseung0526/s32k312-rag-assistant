@@ -16,7 +16,7 @@ import com.example.springprojbackend.embedding.EmbeddingClient;
 public class IndexingService {
 
     /** 청킹·정제 규칙을 바꾸면 올려서 전체 재색인을 유도한다. */
-    static final int INDEX_VERSION = 1;
+    static final int INDEX_VERSION = 3;
 
     public record Result(long documentId, boolean skipped, int chunks) {}
 
