@@ -1,0 +1,90 @@
+package com.example.springprojbackend.web;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.example.springprojbackend.chat.RagService;
+import com.example.springprojbackend.ingestion.IndexingService;
+
+class ControllerTest {
+
+    IndexingService indexing = mock(IndexingService.class);
+    RagService rag = mock(RagService.class);
+    MockMvc mvc = MockMvcBuilders.standaloneSetup(
+            new DocumentController(indexing, "secret"), new QueryController(rag))
+            .setControllerAdvice(new ApiExceptionHandler()).build();
+
+    MockMultipartFile file(String name) {
+        return new MockMultipartFile("file", name, "text/plain", "# t\nhello".getBytes());
+    }
+
+    @Test
+    void uploadWithoutOrWrongTokenIs401() throws Exception {
+        mvc.perform(multipart("/api/v1/document").file(file("a.md"))).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("토큰에 오류가 있습니다."));
+        mvc.perform(multipart("/api/v1/document").file(file("a.md")).header("Authorization", "nope"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void blankServerTokenRejectsEverything() throws Exception {
+        var m = MockMvcBuilders.standaloneSetup(new DocumentController(indexing, "")).build();
+        m.perform(multipart("/api/v1/document").file(file("a.md")).header("Authorization", ""))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void uploadWithoutFileIs400() throws Exception {
+        mvc.perform(multipart("/api/v1/document").header("Authorization", "secret"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("파일을 첨부해주세요."));
+    }
+
+    @Test
+    void unsupportedTypeIs400() throws Exception {
+        mvc.perform(multipart("/api/v1/document").file(file("a.exe")).header("Authorization", "secret"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void uploadSucceedsAndIndexesAsync() throws Exception {
+        when(indexing.reserve(eq("a.md"), anyLong())).thenReturn(42L);
+        mvc.perform(multipart("/api/v1/document").file(file("a.md")).header("Authorization", "Bearer secret"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("success"))
+                .andExpect(jsonPath("$.id").value("42")).andExpect(jsonPath("$.filename").value("a.md"))
+                .andExpect(jsonPath("$.size").value(9)).andExpect(jsonPath("$.createdAt").exists());
+        verify(indexing, timeout(2000)).index(eq("a.md"), any());
+    }
+
+    @Test
+    void tooLargeMapsTo413() {
+        var r = new ApiExceptionHandler().tooLarge();
+        org.junit.jupiter.api.Assertions.assertEquals(413, r.getStatusCode().value());
+    }
+
+    @Test
+    void querySuccess() throws Exception {
+        when(rag.answer("hi")).thenReturn("답");
+        mvc.perform(get("/api/v1/query").contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"hi\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("success"))
+                .andExpect(jsonPath("$.content").value("답"));
+    }
+
+    @Test
+    void queryFailureAndBlankReturnFailStatus() throws Exception {
+        when(rag.answer("boom")).thenThrow(new IllegalStateException("x"));
+        mvc.perform(get("/api/v1/query").contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"boom\"}"))
+                .andExpect(jsonPath("$.status").value("fail")).andExpect(jsonPath("$.content").value("내부에서 처리하지 못했습니다."));
+        mvc.perform(get("/api/v1/query").contentType(MediaType.APPLICATION_JSON).content("{\"query\":\" \"}"))
+                .andExpect(jsonPath("$.status").value("fail"));
+    }
+}
