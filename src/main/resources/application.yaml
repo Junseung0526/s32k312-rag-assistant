@@ -21,8 +21,11 @@ app:
   llm:
     base-url: ${LLM_BASE_URL:http://llm.ycbjkim.com}
     api-key: ${LLM_API_KEY:}
-    model: yc-gemma-4-26b-a4b
+    model: ${LLM_MODEL:yc-gemma-4-26b-a4b}
     timeout: 50s
   embedding:
     url: ${EMBEDDING_URL:http://aisw.kbasin.com/v1/embeddings}
     timeout: 10s
+    document-timeout: 120s
+  rag:
+    min-similarity: ${RAG_MIN_SIMILARITY:0.5}
