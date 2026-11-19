@@ -1,0 +1,77 @@
+package com.example.springprojbackend.web;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import com.example.springprojbackend.ingestion.IndexingService;
+import com.example.springprojbackend.ingestion.TextExtractor;
+
+@RestController
+@RequestMapping("/api/v1")
+public class DocumentController {
+
+    private static final Logger log = LoggerFactory.getLogger(DocumentController.class);
+
+    private final IndexingService indexing;
+    private final byte[] jwt;
+    private final ExecutorService async = Executors.newVirtualThreadPerTaskExecutor();
+
+    public DocumentController(IndexingService indexing, @Value("${app.jwt}") String jwt) {
+        this.indexing = indexing;
+        this.jwt = jwt.getBytes(StandardCharsets.UTF_8);
+    }
+
+    @PostMapping("/document")
+    public ResponseEntity<Map<String, Object>> upload(
+            @RequestHeader(value = "Authorization", required = false) String auth,
+            @RequestParam(value = "file", required = false) MultipartFile file) throws Exception {
+        if (!authorized(auth)) return error(HttpStatus.UNAUTHORIZED, "토큰에 오류가 있습니다.");
+        if (file == null || file.isEmpty()) return error(HttpStatus.BAD_REQUEST, "파일을 첨부해주세요.");
+        String name = file.getOriginalFilename();
+        if (!TextExtractor.supports(name)) return error(HttpStatus.BAD_REQUEST, "지원하지 않는 파일 형식입니다.");
+
+        byte[] data = file.getBytes();
+        long id = indexing.reserve(name, data.length);
+        // 임베딩이 느려(수십 초~) 응답 시간 제한(Cloudflare ~100초)을 넘길 수 있어 색인은 비동기로 처리한다.
+        async.submit(() -> {
+            try { indexing.index(name, data); }
+            catch (Exception e) { log.warn("색인 실패 {}: {}", name, e.toString()); }
+        });
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "success");
+        body.put("id", String.valueOf(id));
+        body.put("filename", name);
+        body.put("size", data.length);
+        body.put("createdAt", Instant.now().toString());
+        return ResponseEntity.ok(body);
+    }
+
+    /** 고정 JWT와 상수 시간 비교. 서버 토큰이 비어 있으면 모두 거부(fail-closed). "Bearer " 접두사는 허용. */
+    boolean authorized(String header) {
+        if (jwt.length == 0 || header == null) return false;
+        String token = header.startsWith("Bearer ") ? header.substring(7) : header;
+        return MessageDigest.isEqual(jwt, token.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {
+        return ResponseEntity.status(status).body(Map.of("status", "error", "message", message));
+    }
+}
