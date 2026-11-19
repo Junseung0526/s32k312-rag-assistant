@@ -1,3 +1,28 @@
 spring:
   application:
     name: spring-proj-backend
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/rag}
+    username: ${DB_USER:rag}
+    password: ${DB_PASSWORD:rag}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  servlet:
+    multipart:
+      max-file-size: 1MB
+      max-request-size: 1MB
+
+app:
+  jwt: ${APP_JWT:}
+  llm:
+    base-url: ${LLM_BASE_URL:http://llm.ycbjkim.com}
+    api-key: ${LLM_API_KEY:}
+    model: yc-gemma-4-26b-a4b
+    timeout: 50s
+  embedding:
+    url: ${EMBEDDING_URL:http://aisw.kbasin.com/v1/embeddings}
+    timeout: 10s
