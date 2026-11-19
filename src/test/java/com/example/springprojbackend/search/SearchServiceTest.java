@@ -1,0 +1,89 @@
+package com.example.springprojbackend.search;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+import com.example.springprojbackend.embedding.EmbeddingClient;
+import com.example.springprojbackend.ingestion.IndexingService;
+
+// 로컬/CI의 pgvector DB 필요. 임베딩은 가짜: 첫 차원 값으로 방향을 정한다.
+@SpringBootTest
+class SearchServiceTest {
+
+    static float[] queryVec = unit(0);
+
+    @TestConfiguration
+    static class Fake {
+        @Bean @Primary
+        EmbeddingClient fake() { return (texts, type) -> texts.stream().map(t -> queryVec).toList(); }
+    }
+
+    static float[] unit(int axis) {
+        float[] v = new float[1024];
+        v[axis] = 1f;
+        return v;
+    }
+
+    @Autowired SearchService search;
+    @Autowired JdbcClient jdbc;
+
+    @BeforeEach
+    void seed() {
+        jdbc.sql("DELETE FROM document").update();
+        long doc = jdbc.sql("INSERT INTO document(name, content_hash, index_version) VALUES ('t.pdf','h',1) RETURNING id")
+                .query(Long.class).single();
+        insert(doc, "LED는 PTA0 핀에 연결된다", unit(1));
+        insert(doc, "ADC는 12비트 해상도를 지원한다", unit(2));
+    }
+
+    private void insert(long doc, String text, float[] v) {
+        jdbc.sql("INSERT INTO document_chunk(document_id, content, section, page, embedding, content_tsv) "
+                        + "VALUES (?,?,'1 보드',7,?::vector,to_tsvector('simple',?))")
+                .params(doc, text, IndexingService.toVector(v), text).update();
+    }
+
+    @Test
+    void keywordMatchFindsExactPinNameEvenWhenVectorIsFar() {
+        queryVec = unit(5); // 어떤 청크와도 직교 → 유사도 0
+        var hits = search.search("PTA0");
+        assertTrue(hits.getFirst().content().contains("PTA0"), "키워드 일치 청크가 1위");
+        assertEquals(7, hits.getFirst().page());
+    }
+
+    @Test
+    void returnsEmptyWhenNeitherVectorNorKeywordMatches() {
+        queryVec = unit(5);
+        assertTrue(search.search("zzzz").isEmpty());
+    }
+
+    @Test
+    void vectorHitAboveThresholdIsReturned() {
+        queryVec = unit(2);
+        var hits = search.search("zzzz");
+        assertEquals(1, hits.stream().filter(h -> h.content().contains("ADC")).count());
+    }
+
+    @Test
+    void rrfRanksChunkFoundByBothListsFirst() {
+        var a = new Hit(1, "d", null, null, "a", 0.9);
+        var b = new Hit(2, "d", null, null, "b", 0.8);
+        var bKw = new Hit(2, "d", null, null, "b", null);
+        assertEquals(2, SearchService.rrf(List.of(a, b), List.of(bKw)).getFirst().chunkId());
+    }
+
+    @Test
+    void tsQueryOrsWordsAndStripsSymbols() {
+        assertEquals("pta0 | 핀이 | 뭐야", SearchService.toTsQuery("PTA0 핀이 뭐야?!"));
+        assertEquals("", SearchService.toTsQuery("?!"));
+    }
+}
