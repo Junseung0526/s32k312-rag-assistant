@@ -1,0 +1,25 @@
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: rag
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-rag}
+    ports: ["127.0.0.1:5434:5432"]
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/rag
+      DB_PASSWORD: ${DB_PASSWORD:-rag}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      APP_JWT: ${APP_JWT:-}
+    ports: ["8080:8080"]
+volumes:
+  pgdata:
