@@ -35,6 +35,13 @@ public class IndexingService {
         this.tx = tx;
     }
 
+    /** 업로드 응답에 쓸 id를 즉시 확보한다. 이미 있는 문서는 건드리지 않는다(스킵 판단 유지). */
+    public long reserve(String name, long size) {
+        return jdbc.sql("INSERT INTO document(name, content_hash, index_version, size) VALUES (?, '', 0, ?) "
+                        + "ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id")
+                .params(name, size).query(Long.class).single();
+    }
+
     public Result index(String name, byte[] data) throws IOException {
         String hash = sha256(data);
         Optional<Existing> prev = jdbc.sql("SELECT id, content_hash, index_version FROM document WHERE name = ?")
@@ -71,7 +78,7 @@ public class IndexingService {
 
     private record Existing(long id, String hash, int version) {}
 
-    static String toVector(float[] v) {
+    public static String toVector(float[] v) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < v.length; i++) sb.append(i == 0 ? "" : ",").append(v[i]);
         return sb.append(']').toString();
