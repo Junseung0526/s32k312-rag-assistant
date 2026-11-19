@@ -10,15 +10,15 @@ S32K312EVB·S32K312 MCU 질문에 답하는 RAG 채팅 시스템이다. 기술 �
 
 | 구분 | 기술 |
 |---|---|
-| 언어 / 프레임워크 | Java 25, Spring Boot 4.1.2, Gradle 9.8.x |
-| LLM / 임베딩 | Gemma4 `yc-gemma-4-26b-a4b` (Spring AI 2.0.2) / Qwen3-Embedding-0.6B (`RestClient`, 1024차원) |
+| 언어 / 프레임워크 | Java 25, Spring Boot 4.1.1, Gradle 9.8.x |
+| LLM / 임베딩 | Gemma4 `yc-gemma-4-26b-a4b` (`RestClient`, OpenAI 호환) / Qwen3-Embedding-0.6B (`RestClient`, 1024차원) |
 | DB | PostgreSQL 18 + pgvector 0.8 (`pgvector/pgvector:pg18`), JPA + JdbcClient(벡터·키워드 검색 SQL), Flyway |
-| 문서 파싱 | Apache PDFBox 3.0.8 |
-| 테스트 | JUnit 5, Mockito, MockMvc, Testcontainers, JaCoCo, Postman/Newman |
+| 문서 파싱 | Apache PDFBox 3.0.8 (PDF), Apache POI 5.4.1 (xlsx), zip·md·txt·C 소스 |
+| 테스트 | JUnit 5, Mockito, MockMvc, JaCoCo, Postman/Newman |
 | 배포 | Docker Compose, GitHub Actions, GHCR, Cloudflare Tunnel(`cloudflared`) |
 
 - **Java 25**: 외부 API 대기가 대부분인 구조라 가상 스레드를 쓴다. Java 24에서 pinning 문제가 해결됐기 때문에 Java 25를 고른다.
-- **Spring AI**: 설정만으로 Gemma4를 호출할 수 있다. 테스트를 쉽게 하려고 `LlmClient` 인터페이스로 감싼다.
+- **LLM 호출**: Spring AI는 쓰지 않고 `RestClient`로 직접 호출한다. 재시도·타임아웃을 직접 제어하고, 테스트를 쉽게 하려고 `LlmClient` 인터페이스로 감싼다.
 - **임베딩·벡터 검색은 직접 구현**: Qwen 서버의 `type`(`query`/`document`) 구분과 검색 조건을 직접 제어하기 위해서다.
 
 ## 3. 시스템 구성도
@@ -71,15 +71,14 @@ sequenceDiagram
     U->>A: 질문
     A->>E: 질문 임베딩 (type: query)
     A->>D: 벡터 검색 + 키워드 검색 → RRF로 합쳐 top-5
-    A->>L: 프롬프트 + 대화 이력 + 검색 결과
+    A->>L: 프롬프트 + 검색 결과
     L-->>A: 답변
     A->>D: 질문·답변·출처 저장
-    A-->>U: 답변 + 출처
+    A-->>U: 답변 (출처는 답변 본문에 포함)
 ```
 
 - **하이브리드 검색**: 벡터 검색은 의미가 비슷한 문장은 잘 찾지만, `PTA0`, `0x4000_0000`처럼 핀 이름·레지스터 주소를 묻는 질문에는 약하다. 그래서 벡터 검색(코사인 유사도)과 키워드 검색(PostgreSQL 전문 검색, `ts_rank`)을 각각 상위 20개씩 돌린다. 두 결과는 순위 기반 RRF(Reciprocal Rank Fusion)로 합쳐 상위 5개를 쓴다. 별도 검색 서버 없이 PostgreSQL 하나로 처리된다.
-- **후속 질문**: "현재 질문 단독"과 "직전 질문 + 현재 질문"으로 각각 하이브리드 검색을 하고, 벡터 최고 유사도가 높은 쪽 결과를 쓴다. 주제가 바뀌어도 이전 질문에 끌려가지 않는다.
-- **프롬프트**: "참고 문서에 근거해 한국어로 답하고, 없으면 모른다고 답하라"는 지시, 참고 문서(출처 포함), 최근 대화 4턴으로 구성한다.
+- **프롬프트**: "참고 문서에 근거해 한국어로 답하고, 없으면 모른다고 답하라"는 지시와 참고 문서(출처 포함)로 구성한다. 질문마다 독립적으로 처리하며(후속 질문·대화 이력은 사용하지 않는다), 질문·답변·출처는 DB에 기록한다.
 - **환각 방지**: 벡터 유사도 임계값을 넘는 결과도, 키워드가 일치하는 결과도 없으면 LLM을 호출하지 않고 "관련 정보를 찾지 못했습니다"를 반환한다.
 
 ### 4.3 검색 품질 평가
@@ -110,13 +109,13 @@ sequenceDiagram
 | 401 / 403 | 재시도 없이 즉시 오류 |
 | 타임아웃 (LLM 50초, 임베딩 10초) | 재시도 없이 즉시 오류 |
 
-- **시간 예산**: Cloudflare는 응답을 약 100초까지만 기다리고 넘으면 `524`를 반환하므로, 요청 하나를 **90초** 안에 끝낸다.
-- Spring AI 자체 재시도(기본 최대 10회)는 90초를 넘길 수 있어 끄고, 위 표의 정책만 적용한다.
+- **시간 예산**: Cloudflare는 응답을 약 100초까지만 기다리고 넘으면 `524`를 반환한다. 그래서 문서 업로드는 색인을 비동기로 처리해 바로 응답하고, 질의는 타임아웃(임베딩 10초, LLM 50초)과 재시도 최대 2회로 상한을 둔다. 최악의 경우(재시도 전부 소진)에는 100초를 넘을 수 있어 별도 전체 시한은 아직 없다.
+- 재시도는 직접 구현한 위 표의 정책만 적용한다.
 - API 키는 환경 변수로 주입하고 응답·로그에 남기지 않는다.
 
 ## 7. 테스트 전략
 
-- **단위 테스트**: 청킹, 프롬프트, RAG 흐름(결과 없으면 LLM 미호출 등), 재색인, 외부 클라이언트 오류 처리, Controller, 벡터·키워드 검색과 RRF 결합(Testcontainers). 라인 커버리지 **80% 이상**을 목표로 한다.
+- **단위 테스트**: 청킹, 프롬프트, RAG 흐름(결과 없으면 LLM 미호출 등), 재색인, 외부 클라이언트 오류 처리, Controller, 벡터·키워드 검색과 RRF 결합. 라인 커버리지 **80% 이상**을 목표로 하며 현재 83%다. DB가 필요한 테스트는 로컬·CI의 pgvector 컨테이너(`rag_test`)를 쓴다.
 - **E2E (Postman)**: 시나리오별 컬렉션 `1.json`, `2.json` …을 만든다. LLM 답변은 매번 달라서 구조와 핵심 키워드만 검증한다. 타임아웃은 서버·Cloudflare보다 긴 110초로 둔다.
 
 ## 8. 형상 관리 (Git)
