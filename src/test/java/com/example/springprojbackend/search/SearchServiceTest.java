@@ -67,6 +67,19 @@ class SearchServiceTest {
     }
 
     @Test
+    void commonWordKeywordMatchAloneIsNotGrounding() {
+        queryVec = unit(5);
+        assertTrue(search.search("LED는 뭐야").isEmpty(), "일반 단어만 일치하면 차단");
+        assertFalse(search.search("PTA0는 뭐야").isEmpty(), "식별자가 일치하면 통과");
+    }
+
+    @Test
+    void identifiersKeepOnlyPinLikeWords() {
+        assertEquals(List.of("pta0", "dio_flipchannel", "sr04"),
+                SearchService.identifiers("PTA0는 LED Dio_FlipChannel 오늘 HC-SR04로 12비트"));
+    }
+
+    @Test
     void vectorHitAboveThresholdIsReturned() {
         queryVec = unit(2);
         var hits = search.search("zzzz");
@@ -85,5 +98,6 @@ class SearchServiceTest {
     void tsQueryOrsWordsAndStripsSymbols() {
         assertEquals("pta0 | 핀이 | 뭐야", SearchService.toTsQuery("PTA0 핀이 뭐야?!"));
         assertEquals("", SearchService.toTsQuery("?!"));
+        assertEquals("pta0는 | 뭐야 | pta0", SearchService.toTsQuery("PTA0는 뭐야"));
     }
 }

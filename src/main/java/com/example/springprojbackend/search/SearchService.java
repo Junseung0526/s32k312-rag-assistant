@@ -23,6 +23,7 @@ public class SearchService {
     static final int TOP_K = 5;
     static final int RRF_K = 60;
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}_]+");
+    private static final Pattern ASCII_WORD = Pattern.compile("[a-z0-9_]+");
 
     private static final String SELECT = "SELECT c.id, d.name, c.section, c.page, c.content";
     private static final String JOIN = " FROM document_chunk c JOIN document d ON d.id = c.document_id ";
@@ -42,9 +43,22 @@ public class SearchService {
     public List<Hit> search(String query) {
         List<Hit> vector = vector(query);
         List<Hit> keyword = keyword(query);
-        boolean grounded = !keyword.isEmpty()
+        // "오늘", "메뉴" 같은 일반 단어 일치는 근거로 보지 않는다. 핀·부품 이름 같은 식별자가 걸린 경우만 인정.
+        List<String> ids = identifiers(query);
+        boolean grounded = keyword.stream().anyMatch(h -> ids.stream().anyMatch(h.content().toLowerCase()::contains))
                 || vector.stream().anyMatch(h -> h.similarity() >= minSimilarity);
         return grounded ? rrf(vector, keyword) : List.of();
+    }
+
+    /** "PTA0는" → "pta0". 영문+숫자가 섞이거나 '_'가 있는 단어(핀·부품·함수 이름). */
+    static List<String> identifiers(String q) {
+        List<String> out = new ArrayList<>();
+        Matcher m = ASCII_WORD.matcher(q.toLowerCase());
+        while (m.find()) {
+            String w = m.group();
+            if (w.contains("_") || (w.matches(".*\\d.*") && w.matches(".*[a-z].*"))) out.add(w);
+        }
+        return out;
     }
 
     /** 평가용: 키워드 검색 없이 벡터 검색만 사용한다 (하이브리드와 비교). */
@@ -90,11 +104,12 @@ public class SearchService {
         return out.subList(0, Math.min(TOP_K, out.size()));
     }
 
-    /** "PTA0 핀이 뭐야" → "PTA0 | 핀이 | 뭐야" (plainto_tsquery는 AND라 자연어 질문엔 너무 엄격하다). */
+    /** "PTA0는 뭐야" → "pta0는 | 뭐야 | pta0" (plainto_tsquery는 AND라 자연어 질문엔 너무 엄격하다). 조사가 붙은 식별자도 찾도록 추가. */
     static String toTsQuery(String q) {
-        List<String> words = new ArrayList<>();
+        var words = new java.util.LinkedHashSet<String>();
         Matcher m = WORD.matcher(q);
         while (m.find()) words.add(m.group().toLowerCase());
+        words.addAll(identifiers(q));
         return String.join(" | ", words);
     }
 }
