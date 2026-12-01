@@ -87,6 +87,13 @@ class ControllerTest {
     }
 
     @Test
+    void malformedJsonReturns200Fail() throws Exception {
+        mvc.perform(get("/api/v1/query").contentType(MediaType.APPLICATION_JSON).content("{query"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("fail"))
+                .andExpect(jsonPath("$.content").value("내부에서 처리하지 못했습니다."));
+    }
+
+    @Test
     void queryFailureAndBlankReturnFailStatus() throws Exception {
         when(rag.answer("boom")).thenThrow(new IllegalStateException("x"));
         mvc.perform(get("/api/v1/query").contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"boom\"}"))
