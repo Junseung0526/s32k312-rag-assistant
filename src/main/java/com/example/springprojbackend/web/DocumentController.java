@@ -63,7 +63,7 @@ public class DocumentController {
         // 임베딩이 느려(수십 초~) 응답 시간 제한(Cloudflare ~100초)을 넘길 수 있어 색인은 비동기로 처리한다.
         async.submit(() -> {
             try { indexing.index(name, data); }
-            catch (Exception e) { log.warn("색인 실패 {}: {}", name, e.toString()); }
+            catch (Throwable e) { log.warn("색인 실패 {}: {}", name, e.toString()); } // Error도 잡아야 비동기 실패가 조용히 묻히지 않는다
         });
 
         Map<String, Object> body = new LinkedHashMap<>();

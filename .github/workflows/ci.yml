@@ -54,7 +54,8 @@ jobs:
   # 공지된 deploy.yaml 방식: 팀 서버의 self-hosted Windows 러너가 이미지를 받아 띄운다.
   deploy:
     needs: docker
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # 학과 서버를 받기 전에는 러너가 없어 대기 후 실패하므로, 저장소 Variables에 DEPLOY_ENABLED=true를 넣어야 배포한다.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
     runs-on: [self-hosted, Windows]
     environment: production
     concurrency:
