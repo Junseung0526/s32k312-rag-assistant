@@ -37,58 +37,60 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     needs: test
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      image: ${{ steps.meta.outputs.image }}
     steps:
       - uses: actions/checkout@v4
-      - id: meta
-        # GHCR 이미지 이름은 소문자만 허용한다.
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - name: PR에서는 빌드만 확인
-        if: github.ref != 'refs/heads/main'
-        run: docker build -t rag-app .
-      - name: main에서는 GHCR에 push
-        if: github.ref == 'refs/heads/main'
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker build -t "${{ steps.meta.outputs.image }}:${{ github.sha }}" -t "${{ steps.meta.outputs.image }}:latest" .
-          docker push --all-tags "${{ steps.meta.outputs.image }}"
+      - run: docker build --platform linux/amd64 -t "rag-app:${{ github.sha }}" .
+      - name: main에서는 이미지를 파일로 넘긴다
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: docker image save -o image.tar "rag-app:${{ github.sha }}"
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        with:
+          name: docker-image
+          path: image.tar
+          if-no-files-found: error
+          retention-days: 1
 
+  # 공지된 deploy.yaml 방식: 팀 서버의 self-hosted Windows 러너가 이미지를 받아 띄운다.
   deploy:
-    runs-on: ubuntu-latest
     needs: docker
-    # 저장소 Variables에 DEPLOY_ENABLED=true를 등록해야 배포한다.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: [self-hosted, Windows]
+    environment: production
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
+    env:
+      APP_IMAGE: rag-app:${{ github.sha }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - name: SSH 키 설정
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+      - name: 이미지 로드 후 compose로 교체
         run: |
-          install -m 700 -d ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
-          # 서버 호스트 키는 미리 시크릿에 넣어 두고 검증한다(ssh-keyscan은 MITM에 취약).
-          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-      - name: compose 파일 전송
-        run: scp -o StrictHostKeyChecking=yes -P "${{ secrets.DEPLOY_PORT || 22 }}" docker-compose.prod.yml "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_DIR }}/docker-compose.yml"
-      - name: 배포
-        run: |
-          ssh -o StrictHostKeyChecking=yes -p "${{ secrets.DEPLOY_PORT || 22 }}" "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" bash -s <<'EOF'
-          set -e
-          cd "${{ secrets.DEPLOY_DIR }}"
-          # 직전 이미지 태그를 남겨 롤백에 쓴다.
-          echo "APP_IMAGE=${{ needs.docker.outputs.image }}:${{ github.sha }}" > .image.env
-          echo "${{ secrets.GHCR_PULL_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GHCR_PULL_USER }}" --password-stdin
-          docker compose --env-file .env --env-file .image.env pull app
-          docker compose --env-file .env --env-file .image.env up -d
-          docker image prune -f
-          EOF
+          $ErrorActionPreference = 'Stop'
+          foreach ($k in 'DB_PASSWORD','JWT_SECRET','LLM_API_KEY') {
+            if ([string]::IsNullOrWhiteSpace((Get-Item "env:$k" -ErrorAction SilentlyContinue).Value)) { throw "production environment secret $k 를 등록하세요." }
+          }
+          docker image load -i image.tar
+          if ($LASTEXITCODE -ne 0) { throw '이미지 로드 실패' }
+          docker compose -p rag -f docker-compose.prod.yml up -d
+          if ($LASTEXITCODE -ne 0) { throw 'compose up 실패' }
       - name: 헬스 체크
         run: |
-          for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "${{ secrets.DEPLOY_URL }}/api/v1/query" || true)
-            [ "$code" = 200 ] && echo "OK" && exit 0
-            sleep 5
-          done
-          echo "헬스 체크 실패 (마지막 응답: $code)"; exit 1
+          for ($i = 0; $i -lt 30; $i++) {
+            try {
+              $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://localhost:8080/api/v1/query'
+              if ($r.StatusCode -eq 200) { Write-Host 'OK'; exit 0 }
+            } catch {}
+            Start-Sleep -Seconds 5
+          }
+          docker compose -p rag -f docker-compose.prod.yml logs --tail 100 app
+          throw '헬스 체크 실패'

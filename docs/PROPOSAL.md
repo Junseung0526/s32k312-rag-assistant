@@ -15,7 +15,7 @@ S32K312EVB·S32K312 MCU 질문에 답하는 RAG 채팅 시스템이다. 기술 �
 | DB | PostgreSQL 18 + pgvector 0.8 (`pgvector/pgvector:pg18`), JPA + JdbcClient(벡터·키워드 검색 SQL), Flyway |
 | 문서 파싱 | Apache PDFBox 3.0.8 (PDF), Apache POI 5.4.1 (xlsx), zip·md·txt·C 소스 |
 | 테스트 | JUnit 5, Mockito, MockMvc, JaCoCo, Postman/Newman |
-| 배포 | Docker Compose, GitHub Actions, GHCR, Cloudflare Tunnel(`cloudflared`) |
+| 배포 | Docker Compose, GitHub Actions (self-hosted Windows 러너), Cloudflare(학과 배정 도메인) |
 
 - **Java 25**: 외부 API 대기가 대부분인 구조라 가상 스레드를 쓴다. Java 24에서 pinning 문제가 해결됐기 때문에 Java 25를 고른다.
 - **LLM 호출**: Spring AI는 쓰지 않고 `RestClient`로 직접 호출한다. 재시도·타임아웃을 직접 제어하고, 테스트를 쉽게 하려고 `LlmClient` 인터페이스로 감싼다.
@@ -26,10 +26,10 @@ S32K312EVB·S32K312 MCU 질문에 답하는 RAG 채팅 시스템이다. 기술 �
 ```mermaid
 flowchart LR
     U[사용자 / Postman] -->|HTTPS| CF[Cloudflare<br/>학과 배정 도메인]
-    CF -->|Tunnel| CFD
+    CF -->|:8080| APP
 
     subgraph SERVER[배포 서버 - Docker Compose]
-        CFD[cloudflared] --> APP[Spring Boot 애플리케이션]
+        APP[Spring Boot 애플리케이션]
         DB[(PostgreSQL + pgvector)]
         APP <-->|JDBC| DB
     end
@@ -38,9 +38,8 @@ flowchart LR
     APP -->|채팅| LITELLM[LiteLLM 프록시]
     LITELLM --> LLM[Gemma4 26B<br/>학과 H100]
 
-    GA[GitHub Actions] -->|이미지| GHCR[GHCR]
-    GHCR -->|docker pull| SERVER
-    GA -->|SSH 배포| SERVER
+    GA[GitHub Actions] -->|이미지 artifact| RUNNER[self-hosted 러너<br/>배포 서버]
+    RUNNER -->|docker compose up| SERVER
 ```
 
 ## 4. RAG 구현 방식
@@ -164,12 +163,12 @@ gitGraph
 
 ```mermaid
 flowchart LR
-    A[main push] --> B[빌드 + 테스트] --> C[Docker 이미지] --> D[GHCR push] --> E[서버 SSH 배포] --> F[헬스 체크]
+    A[main push] --> B[빌드 + 테스트] --> C[Docker 이미지] --> D[이미지 artifact] --> E[서버 self-hosted 러너가 compose로 교체] --> F[헬스 체크]
 ```
 
-테스트에 실패하면 배포하지 않는다. 서버에서는 앱, DB, `cloudflared`를 Docker Compose로 함께 띄운다.
+테스트에 실패하면 배포하지 않는다. 서버에서는 앱과 DB를 Docker Compose로 함께 띄운다. 비밀값은 GitHub `production` environment 시크릿으로 넘긴다.
 
-- **외부 공개**: Cloudflare Tunnel로 학과 배정 도메인에 연결한다. 포트를 열 필요가 없고 HTTPS는 Cloudflare가 처리한다.
+- **외부 공개**: 학과가 배정한 Cloudflare 도메인이 서버의 8080 포트로 연결된다. HTTPS는 Cloudflare가 처리한다.
 
 ## 10. 개발 일정
 

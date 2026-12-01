@@ -1,4 +1,4 @@
-# 배포 서버용. 서버의 같은 폴더에 .env(DB_PASSWORD, JWT_SECRET, LLM_API_KEY, LLM_MODEL, TUNNEL_TOKEN)가 있어야 한다.
+# 배포 서버용. CI deploy 작업이 production environment 시크릿(DB_PASSWORD, JWT_SECRET, LLM_API_KEY)과 APP_IMAGE를 환경변수로 넘긴다.
 services:
   db:
     image: pgvector/pgvector:pg18
@@ -23,13 +23,6 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-yc-gemma-4-26b-a4b}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
-    ports: ["127.0.0.1:8080:8080"]
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN must be set}
-    depends_on: [app]
+    ports: ["8080:8080"]
 volumes:
   pgdata:
