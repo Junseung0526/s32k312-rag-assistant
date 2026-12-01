@@ -22,7 +22,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class TextExtractor {
 
-    public record Page(Integer page, String text) {}
+    public record Page(Integer page, String text) {
+        // PostgreSQL text는 NUL(0x00)을 받지 않는다 (회로도 PDF 등에서 섞여 나옴).
+        public Page { text = text.replace("\u0000", ""); }
+    }
 
     private static final String TEXT_EXT = ".*\\.(md|txt|c|h|cpp|hpp|s|ld|json|xml|yaml|yml|arxml)$";
     private static final long ZIP_LIMIT = 20L << 20; // zip bomb 방지: 풀린 총량 20MB

@@ -53,4 +53,9 @@ class TextExtractorTest {
     void textFilesPassThrough() throws Exception {
         assertEquals("hi", x.extract("a.c", "hi".getBytes()).getFirst().text());
     }
+
+    @Test
+    void nulCharactersAreStripped() {
+        assertEquals("ab", new TextExtractor.Page(1, "a\u0000b").text());
+    }
 }
