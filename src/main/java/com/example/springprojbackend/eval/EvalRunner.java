@@ -12,6 +12,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import com.example.springprojbackend.chat.RagService;
 import com.example.springprojbackend.search.Hit;
 import com.example.springprojbackend.search.SearchService;
 
@@ -36,10 +37,12 @@ public class EvalRunner implements ApplicationRunner {
     public record Score(double recall, double mrr, double blocked) {}
 
     private final SearchService search;
+    private final RagService rag;
     private final Path file;
 
-    public EvalRunner(SearchService search, @Value("${app.eval-file}") Path file) {
+    public EvalRunner(SearchService search, RagService rag, @Value("${app.eval-file}") Path file) {
         this.search = search;
+        this.rag = rag;
         this.file = file;
     }
 
@@ -49,6 +52,7 @@ public class EvalRunner implements ApplicationRunner {
         System.out.println("=== 검색 품질 평가 (" + cases.size() + "문항) ===");
         report("벡터 단독", score(cases, search::searchVectorOnly));
         report("하이브리드", score(cases, search::search));
+        report("하이브리드+영문 재작성", score(cases, rag::retrieve));
     }
 
     private static void report(String name, Score s) {

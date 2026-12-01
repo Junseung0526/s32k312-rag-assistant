@@ -29,13 +29,31 @@ public class RagService {
         this.log = log;
     }
 
+    static final String REWRITE = """
+            Rewrite the user's question about the NXP S32K312 MCU / S32K312EVB board as one line of English search keywords \
+            for English datasheets, reference manuals and AUTOSAR MCAL (RTD) C examples. Include the peripheral, \
+            likely MCAL module and API names (e.g. Port_Init, Dio_WriteChannel) and pin names. Output only the keywords.""";
+
     public String answer(String question) {
-        List<Hit> hits = search.search(question);
+        List<Hit> hits = retrieve(question);
         String answer = hits.isEmpty() ? NOT_FOUND : llm.chat(List.of(
                 new LlmClient.Message("system", SYSTEM),
                 new LlmClient.Message("user", context(hits) + "\n[질문]\n" + question)));
         log.save(question, answer, hits);
         return answer;
+    }
+
+    /** 한국어 질문은 영문 검색어를 함께 써서 검색한다. 재작성이 실패해도 원래 질문만으로 검색한다. */
+    public List<Hit> retrieve(String question) {
+        String alt = null;
+        if (question.codePoints().anyMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HANGUL)) {
+            try {
+                alt = llm.chat(List.of(new LlmClient.Message("system", REWRITE), new LlmClient.Message("user", question))).strip();
+            } catch (RuntimeException e) {
+                alt = null; // LLM 장애 시 검색만은 계속한다
+            }
+        }
+        return search.search(question, alt);
     }
 
     static String context(List<Hit> hits) {

@@ -100,4 +100,15 @@ class SearchServiceTest {
         assertEquals("", SearchService.toTsQuery("?!"));
         assertEquals("pta0는 | 뭐야 | pta0", SearchService.toTsQuery("PTA0는 뭐야"));
     }
+
+    @Test
+    void rrfDropsDuplicateContentAndCapsChunksPerDocument() {
+        Hit a1 = new Hit(1, "sample.c", null, null, "LED 토글", 0.9);
+        Hit dup = new Hit(2, "sample.zip", null, null, "LED 토글 ", 0.9);
+        Hit a2 = new Hit(3, "sample.c", null, null, "둘째", 0.8);
+        Hit a3 = new Hit(4, "sample.c", null, null, "셋째", 0.7);
+        Hit b = new Hit(5, "main.c", null, null, "Dio_WriteChannel", 0.6);
+        var out = SearchService.rrf(List.of(List.of(a1, dup, a2, a3, b)));
+        assertEquals(List.of(1L, 3L, 5L), out.stream().map(Hit::chunkId).toList());
+    }
 }

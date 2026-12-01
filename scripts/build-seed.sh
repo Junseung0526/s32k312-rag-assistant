@@ -24,5 +24,23 @@ for m in Dio Port Adc Mcu Gpt Pwm Icu Spi I2c Uart Can_43_FLEXCAN; do
   done
 done
 
+# 칩 레퍼런스 매뉴얼(5,267쪽, 전체 색인 시 7시간 이상): 보드·MCAL 모듈과 관련된 장만 잘라 넣는다.
+# 파일 이름의 p<시작쪽>은 원본 RM 쪽수다(답변의 p.N은 잘라낸 파일 기준이므로 원본 쪽 = 시작쪽 + N - 1).
+# PDFBox는 프로젝트 의존성이라 ./gradlew build를 한 번 하면 Gradle 캐시에 있다.
+CP=$(find ~/.gradle/caches/modules-2 \( -name 'pdfbox-3.*.jar' -o -name 'pdfbox-io-3.*.jar' -o -name 'fontbox-3.*.jar' -o -name 'commons-logging-1.*.jar' \) \
+     ! -name '*sources*' ! -name '*javadoc*' | tr '\n' ':')
+java -cp "$CP" "$(dirname "$0")/SplitPdf.java" "$SRC/S32K3XXRM.pdf" "$OUT" \
+  15-51:S32K3XXRM_p15_Intro_MemoryMap_SignalMux \
+  303-492:S32K3XXRM_p303_SIUL2_GPIO \
+  905-1010:S32K3XXRM_p905_Clocking \
+  1179-1202:S32K3XXRM_p1179_Reset \
+  1701-1713:S32K3XXRM_p1701_PMC_S32K31x \
+  2332-2494:S32K3XXRM_p2332_ADC \
+  2612-2698:S32K3XXRM_p2612_eMIOS \
+  2820-2853:S32K3XXRM_p2820_STM_PIT \
+  2867-2982:S32K3XXRM_p2867_LPSPI_LPI2C \
+  3062-3237:S32K3XXRM_p3062_FlexCAN \
+  4605-4690:S32K3XXRM_p4605_LPUART
+
 ls -1 "$OUT" | wc -l | xargs echo "files:"
 du -sh "$OUT"
