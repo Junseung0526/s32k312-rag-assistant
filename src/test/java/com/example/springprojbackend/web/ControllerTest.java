@@ -18,10 +18,26 @@ import com.example.springprojbackend.ingestion.IndexingService;
 
 class ControllerTest {
 
+    static final String KEY = "test-secret";
+    static final long FUTURE = 4_000_000_000L;
+
+    static String jwt(String key, String alg, String iss, long exp) {
+        try {
+            var b64 = java.util.Base64.getUrlEncoder().withoutPadding();
+            String h = b64.encodeToString(("{\"alg\":\"" + alg + "\",\"typ\":\"JWT\"}").getBytes());
+            String p = b64.encodeToString(("{\"iss\":\"" + iss + "\",\"exp\":" + exp + "}").getBytes());
+            var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes(), "HmacSHA256"));
+            return h + "." + p + "." + b64.encodeToString(mac.doFinal((h + "." + p).getBytes()));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    static final String TOKEN = jwt(KEY, "HS256", "YCAISW", FUTURE);
+
     IndexingService indexing = mock(IndexingService.class);
     RagService rag = mock(RagService.class);
     MockMvc mvc = MockMvcBuilders.standaloneSetup(
-            new DocumentController(indexing, "secret"), new QueryController(rag))
+            new DocumentController(indexing, KEY, "YCAISW"), new QueryController(rag))
             .setControllerAdvice(new ApiExceptionHandler()).build();
 
     MockMultipartFile file(String name) {
@@ -37,28 +53,40 @@ class ControllerTest {
     }
 
     @Test
+    void rejectsBadSignatureIssuerExpiryAndAlg() {
+        var c = new DocumentController(indexing, KEY, "YCAISW");
+        org.junit.jupiter.api.Assertions.assertTrue(c.authorized(TOKEN));
+        org.junit.jupiter.api.Assertions.assertFalse(c.authorized(jwt("other-key", "HS256", "YCAISW", FUTURE)));
+        org.junit.jupiter.api.Assertions.assertFalse(c.authorized(jwt(KEY, "HS256", "OTHER", FUTURE)));
+        org.junit.jupiter.api.Assertions.assertFalse(c.authorized(jwt(KEY, "HS256", "YCAISW", 1)));
+        org.junit.jupiter.api.Assertions.assertFalse(c.authorized(jwt(KEY, "none", "YCAISW", FUTURE)));
+        org.junit.jupiter.api.Assertions.assertFalse(c.authorized("a.b"));
+        org.junit.jupiter.api.Assertions.assertFalse(c.authorized("!!.@@.##"));
+    }
+
+    @Test
     void blankServerTokenRejectsEverything() throws Exception {
-        var m = MockMvcBuilders.standaloneSetup(new DocumentController(indexing, "")).build();
+        var m = MockMvcBuilders.standaloneSetup(new DocumentController(indexing, "", "YCAISW")).build();
         m.perform(multipart("/api/v1/document").file(file("a.md")).header("Authorization", ""))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void uploadWithoutFileIs400() throws Exception {
-        mvc.perform(multipart("/api/v1/document").header("Authorization", "secret"))
+        mvc.perform(multipart("/api/v1/document").header("Authorization", TOKEN))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("파일을 첨부해주세요."));
     }
 
     @Test
     void unsupportedTypeIs400() throws Exception {
-        mvc.perform(multipart("/api/v1/document").file(file("a.exe")).header("Authorization", "secret"))
+        mvc.perform(multipart("/api/v1/document").file(file("a.exe")).header("Authorization", TOKEN))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void uploadSucceedsAndIndexesAsync() throws Exception {
         when(indexing.reserve(eq("a.md"), anyLong())).thenReturn(42L);
-        mvc.perform(multipart("/api/v1/document").file(file("a.md")).header("Authorization", "Bearer secret"))
+        mvc.perform(multipart("/api/v1/document").file(file("a.md")).header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("success"))
                 .andExpect(jsonPath("$.id").value("42")).andExpect(jsonPath("$.filename").value("a.md"))
                 .andExpect(jsonPath("$.size").value(9)).andExpect(jsonPath("$.createdAt").exists());

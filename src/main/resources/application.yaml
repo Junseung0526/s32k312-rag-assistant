@@ -17,7 +17,9 @@ spring:
       max-request-size: 1MB
 
 app:
-  jwt: ${APP_JWT:}
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:YCAISW}
   llm:
     base-url: ${LLM_BASE_URL:http://llm.ycbjkim.com}
     api-key: ${LLM_API_KEY:}

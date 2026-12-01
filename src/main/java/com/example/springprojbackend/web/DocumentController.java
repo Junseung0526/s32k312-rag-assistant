@@ -3,10 +3,14 @@ package com.example.springprojbackend.web;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +27,9 @@ import org.springframework.web.multipart.MultipartFile;
 import com.example.springprojbackend.ingestion.IndexingService;
 import com.example.springprojbackend.ingestion.TextExtractor;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
 @RestController
 @RequestMapping("/api/v1")
 public class DocumentController {
@@ -30,12 +37,16 @@ public class DocumentController {
     private static final Logger log = LoggerFactory.getLogger(DocumentController.class);
 
     private final IndexingService indexing;
-    private final byte[] jwt;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final byte[] secret;
+    private final String issuer;
     private final ExecutorService async = Executors.newVirtualThreadPerTaskExecutor();
 
-    public DocumentController(IndexingService indexing, @Value("${app.jwt}") String jwt) {
+    public DocumentController(IndexingService indexing,
+            @Value("${app.jwt.secret}") String secret, @Value("${app.jwt.issuer}") String issuer) {
         this.indexing = indexing;
-        this.jwt = jwt.getBytes(StandardCharsets.UTF_8);
+        this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        this.issuer = issuer;
     }
 
     @PostMapping("/document")
@@ -64,11 +75,27 @@ public class DocumentController {
         return ResponseEntity.ok(body);
     }
 
-    /** 고정 JWT와 상수 시간 비교. 서버 토큰이 비어 있으면 모두 거부(fail-closed). "Bearer " 접두사는 허용. */
+    /** HS256 서명·iss·exp 검증. 서버 시크릿이 비어 있으면 모두 거부(fail-closed). "Bearer " 접두사는 허용. */
     boolean authorized(String header) {
-        if (jwt.length == 0 || header == null) return false;
-        String token = header.startsWith("Bearer ") ? header.substring(7) : header;
-        return MessageDigest.isEqual(jwt, token.getBytes(StandardCharsets.UTF_8));
+        if (secret.length == 0 || header == null) return false;
+        String token = header.startsWith("Bearer ") ? header.substring(7).trim() : header.trim();
+        String[] p = token.split("\\.", -1);
+        if (p.length != 3) return false;
+        try {
+            var b64 = Base64.getUrlDecoder();
+            JsonNode head = JSON.readTree(b64.decode(p[0]));
+            if (!"HS256".equals(head.path("alg").asString())) return false;
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret, "HmacSHA256"));
+            byte[] expected = mac.doFinal((p[0] + "." + p[1]).getBytes(StandardCharsets.US_ASCII));
+            if (!MessageDigest.isEqual(expected, b64.decode(p[2]))) return false;
+            JsonNode claims = JSON.readTree(b64.decode(p[1]));
+            if (!issuer.equals(claims.path("iss").asString())) return false;
+            JsonNode exp = claims.get("exp");
+            return exp == null || Instant.now().getEpochSecond() < exp.asLong();
+        } catch (Exception e) {
+            return false; // 잘못된 Base64/JSON 등은 모두 401
+        }
     }
 
     static ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {

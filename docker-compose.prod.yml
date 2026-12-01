@@ -1,4 +1,4 @@
-# 배포 서버용. 서버의 같은 폴더에 .env(DB_PASSWORD, APP_JWT, LLM_API_KEY, LLM_MODEL, TUNNEL_TOKEN)가 있어야 한다.
+# 배포 서버용. 서버의 같은 폴더에 .env(DB_PASSWORD, JWT_SECRET, LLM_API_KEY, LLM_MODEL, TUNNEL_TOKEN)가 있어야 한다.
 services:
   db:
     image: pgvector/pgvector:pg18
@@ -22,7 +22,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-yc-gemma-4-26b-a4b}
-      APP_JWT: ${APP_JWT:?APP_JWT must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
     ports: ["127.0.0.1:8080:8080"]
   cloudflared:
     image: cloudflare/cloudflared:latest
