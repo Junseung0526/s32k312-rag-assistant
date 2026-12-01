@@ -29,10 +29,13 @@ public class RagService {
         this.log = log;
     }
 
+    // 개념어를 먼저: API 이름부터 나열하면 "해상도" 같은 질문이 설정 파라미터 청크로 끌려간다.
     static final String REWRITE = """
-            Rewrite the user's question about the NXP S32K312 MCU / S32K312EVB board as one line of English search keywords \
-            for English datasheets, reference manuals and AUTOSAR MCAL (RTD) C examples. Include the peripheral, \
-            likely MCAL module and API names (e.g. Port_Init, Dio_WriteChannel) and pin names. Output only the keywords.""";
+            Translate the user's question about the NXP S32K312 MCU / S32K312EVB board into one line of English search keywords \
+            for English datasheets, reference manuals and AUTOSAR MCAL (RTD) C examples. Start with the technical concepts \
+            asked about, translated literally (e.g. 해상도 -> resolution bits). Add the peripheral and pin names. Add likely \
+            MCAL API names (e.g. Dio_FlipChannel, Gpt_EnableNotification) only when the question asks for code or configuration. \
+            Output only the keywords.""";
 
     public String answer(String question) {
         List<Hit> hits = retrieve(question);

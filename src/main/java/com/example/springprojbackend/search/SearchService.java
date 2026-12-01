@@ -61,8 +61,8 @@ public class SearchService {
         boolean grounded = keyword.stream().anyMatch(h -> ids.stream().anyMatch(h.content().toLowerCase()::contains))
                 || vector.stream().anyMatch(h -> h.similarity() >= minSimilarity);
         if (!grounded) return List.of();
-        // 영문 재작성은 벡터 검색에만 쓴다(키워드로 쓰면 LLM이 지어낸 API 이름이 엉뚱한 청크를 끌어온다).
-        return withAlt ? rrf(List.of(vector, keyword, vector(emb.get(1)))) : rrf(vector, keyword);
+        // 영문 재작성은 벡터·키워드 양쪽에 쓴다(한국어 "해상도"가 영문 RM의 "resolution"과 일치하도록).
+        return withAlt ? rrf(List.of(vector, keyword, vector(emb.get(1)), keyword(alt))) : rrf(vector, keyword);
     }
 
     /** "PTA0는" → "pta0". 영문+숫자가 섞이거나 '_'가 있는 단어(핀·부품·함수 이름). */
@@ -71,6 +71,7 @@ public class SearchService {
         Matcher m = ASCII_WORD.matcher(q.toLowerCase());
         while (m.find()) {
             String w = m.group();
+            if (isChipName(w)) continue;
             if (w.contains("_") || (w.matches(".*\\d.*") && w.matches(".*[a-z].*"))) out.add(w);
         }
         return out;
@@ -137,11 +138,19 @@ public class SearchService {
         return out;
     }
 
+    /** 칩 이름(S32K312, S32K3XX...)은 거의 모든 질문과 문서(IOMUX 엑셀의 모든 행)에 있어 검색어로서 변별력이 없다. */
+    static boolean isChipName(String w) {
+        return w.startsWith("s32k");
+    }
+
     /** "PTA0는 뭐야" → "pta0는 | 뭐야 | pta0" (plainto_tsquery는 AND라 자연어 질문엔 너무 엄격하다). 조사가 붙은 식별자도 찾도록 추가. */
     static String toTsQuery(String q) {
         var words = new java.util.LinkedHashSet<String>();
         Matcher m = WORD.matcher(q);
-        while (m.find()) words.add(m.group().toLowerCase());
+        while (m.find()) {
+            String w = m.group().toLowerCase();
+            if (!isChipName(w)) words.add(w);
+        }
         words.addAll(identifiers(q));
         return String.join(" | ", words);
     }

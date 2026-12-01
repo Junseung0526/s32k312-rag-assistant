@@ -99,6 +99,7 @@ class SearchServiceTest {
         assertEquals("pta0 | 핀이 | 뭐야", SearchService.toTsQuery("PTA0 핀이 뭐야?!"));
         assertEquals("", SearchService.toTsQuery("?!"));
         assertEquals("pta0는 | 뭐야 | pta0", SearchService.toTsQuery("PTA0는 뭐야"));
+        assertEquals("adc | 해상도는", SearchService.toTsQuery("S32K312의 ADC 해상도는"), "칩 이름은 검색어에서 뺀다");
     }
 
     @Test
