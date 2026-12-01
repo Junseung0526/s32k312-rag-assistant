@@ -39,3 +39,7 @@ out/
 ### env / 원본 문서 ###
 .env
 *.pdf
+
+.token-optimizer
+# 배포용 시드 자료 (scripts/build-seed.sh로 생성)
+seed-docs/
