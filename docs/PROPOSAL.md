@@ -120,45 +120,10 @@ sequenceDiagram
 
 ## 8. 형상 관리 (Git)
 
-- **GitHub Flow**: `main`은 항상 배포 가능 상태로 두고 PR로만 반영한다(CI 통과 필수). 작업 브랜치는 `feat/…`, `fix/…` 형식으로 쓰고 Squash merge한다.
-- **커밋**: Conventional Commits 형식이다. 예: `feat(ingestion): PDF 텍스트 추출 구현`
-- **보안**: `.env`와 원본 PDF는 `.gitignore`로 제외하고, Push protection을 켠다.
-- **릴리스·롤백**: 마일스톤마다 `v0.x.0` 태그를 단다. 문제가 생기면 이전 이미지 태그로 롤백한다.
-
-```mermaid
-%%{init: {'theme': 'base', 'gitGraph': {'rotateCommitLabel': false, 'mainBranchOrder': 9}, 'themeVariables': {
-  'fontSize': '14px',
-  'git0': '#4B6A88', 'gitBranchLabel0': '#FFFFFF',
-  'git1': '#4B6A88', 'gitBranchLabel1': '#FFFFFF',
-  'git2': '#9B5C5C', 'gitBranchLabel2': '#FFFFFF',
-  'git3': '#334155', 'gitBranchLabel3': '#FFFFFF',
-  'commitLabelColor': '#1F2937', 'commitLabelBackground': '#FFFFFF', 'commitLabelFontSize': '13px',
-  'tagLabelColor': '#1F2937', 'tagLabelBackground': '#E5E7EB', 'tagLabelBorder': '#6B7280', 'tagLabelFontSize': '13px'
-}}}%%
-gitGraph
-    commit id: "초기 설정"
-    branch feat/ingestion
-    checkout feat/ingestion
-    commit id: "PDF 추출"
-    commit id: "청킹"
-    checkout main
-    merge feat/ingestion id: "색인 완료" tag: "v0.1.0"
-    branch feat/chat-api
-    checkout feat/chat-api
-    commit id: "벡터 검색"
-    checkout main
-    branch fix/retry
-    checkout fix/retry
-    commit id: "429 재시도"
-    checkout main
-    merge fix/retry id: "수정 반영"
-    checkout feat/chat-api
-    commit id: "LLM 연동"
-    checkout main
-    merge feat/chat-api id: "채팅 API" tag: "v0.2.0"
-```
-
-> 진회색 `main` · 청회색 기능 브랜치(`feat/…`) · 적갈색 버그 수정(`fix/…`) · 회색 상자 버전 태그
+- **브랜치**: 1인 프로젝트라 `main`에 직접 커밋한다. 대신 모든 push에서 CI(빌드·테스트·Docker 이미지)가 돌고, 테스트에 실패하면 배포하지 않는다.
+- **커밋**: Conventional Commits 형식이다. 예: `feat(search): …`, `fix(ingest): …`, `ci: …`, `docs: …`
+- **보안**: `.env`, 원본 PDF, 색인용 자료(`seed-docs/`)는 `.gitignore`로 제외한다. 비밀값은 GitHub `production` environment 시크릿으로만 넘긴다.
+- **제출·롤백**: 제출 시점은 `submit/<시각>-<커밋>` 태그로 남는다. Docker 이미지는 커밋 SHA로 태그하므로, 문제가 생기면 이전 커밋을 다시 배포해 롤백한다.
 
 ## 9. CI/CD
 
@@ -176,7 +141,7 @@ flowchart LR
 | 주차 | 주요 작업 | 완료 기준 |
 |---|---|---|
 | 1 | 저장소·CI·Docker Compose 구성, LLM·임베딩 서버 연결 확인 | CI 통과, 앱·DB 실행 |
-| 2 | 문서 수집, 추출·청킹·색인, 재색인 | 문서 전체 색인 (`v0.1.0`) |
-| 3 | 하이브리드 검색, LLM 연동, 채팅 API | 출처 포함 답변 (`v0.2.0`) |
+| 2 | 문서 수집, 추출·청킹·색인, 재색인 | 문서 전체 색인 |
+| 3 | 하이브리드 검색, LLM 연동, 채팅 API | 출처 포함 답변 |
 | 4 | API 명세 전체 구현, 예외 처리, 단위 테스트 | 커버리지 80% |
-| 5 | Postman E2E, 배포·Cloudflare 도메인 연결, 검색 품질 튜닝 | 배포 후 E2E 통과 (`v1.0.0`) |
+| 5 | Postman E2E, 배포·Cloudflare 도메인 연결, 검색 품질 튜닝 | 배포 후 E2E 통과 |
