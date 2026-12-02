@@ -18,12 +18,12 @@ import org.springframework.stereotype.Service;
 import com.example.springprojbackend.embedding.EmbeddingClient;
 import com.example.springprojbackend.ingestion.IndexingService;
 
-/** 벡터(코사인) + 키워드(ts_rank) 각 상위 20개를 RRF로 합쳐 top-5 (제안서 4.2). */
+/** 벡터(코사인) + 키워드(ts_rank) 각 상위 20개를 RRF로 합쳐 top-8 (제안서 4.2). */
 @Service
 public class SearchService {
 
     static final int CANDIDATES = 20;
-    static final int TOP_K = 5;
+    public static final int TOP_K = 8; // 5개면 IOMUX·RTD 청크가 자리를 채워 RM 근거가 밀려난다 (EVAL.md)
     static final int MAX_PER_DOC = 2;
     static final int RRF_K = 60;
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}_]+");

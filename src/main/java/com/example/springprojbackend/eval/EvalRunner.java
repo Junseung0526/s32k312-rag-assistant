@@ -18,7 +18,7 @@ import com.example.springprojbackend.search.SearchService;
 
 /**
  * 검색 품질 평가 (제안서 4.3). app.eval-file=docs/eval-set.tsv 로 실행하면 벡터 단독과 하이브리드의
- * Recall@5, MRR, 무관 질문 차단율을 출력한다.
+ * Recall@k(k = SearchService.TOP_K), MRR, 무관 질문 차단율을 출력한다.
  * TSV 열: 질문 | 문서명(무관 질문은 NONE) | 정답 페이지(쉼표) | 청크에 포함돼야 할 키워드(선택)
  */
 @Component
@@ -56,7 +56,7 @@ public class EvalRunner implements ApplicationRunner {
     }
 
     private static void report(String name, Score s) {
-        System.out.printf("%-8s Recall@5=%.2f  MRR=%.2f  무관 질문 차단율=%.2f%n", name, s.recall(), s.mrr(), s.blocked());
+        System.out.printf("%-8s Recall@%d=%.2f  MRR=%.2f  무관 질문 차단율=%.2f%n", name, SearchService.TOP_K, s.recall(), s.mrr(), s.blocked());
     }
 
     public static Score score(List<Case> cases, Function<String, List<Hit>> searcher) {
