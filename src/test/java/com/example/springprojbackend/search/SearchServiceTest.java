@@ -112,4 +112,18 @@ class SearchServiceTest {
         var out = SearchService.rrf(List.of(List.of(a1, dup, a2, a3, b)));
         assertEquals(List.of(1L, 3L, 5L), out.stream().map(Hit::chunkId).toList());
     }
+
+    @Test
+    void boardDocIsFoundEvenWhenOtherDocsFillKeywordCandidates() {
+        long rtd = jdbc.sql("INSERT INTO document(name, content_hash, index_version) VALUES ('RTD_DIO_UM.pdf','h',1) RETURNING id")
+                .query(Long.class).single();
+        for (int i = 0; i < SearchService.CANDIDATES + 5; i++) insert(rtd, "LED LED LED toggle " + i, unit(1));
+        long board = jdbc.sql("INSERT INTO document(name, content_hash, index_version) VALUES ('S32K312EVB-Q172-HW-UM.pdf','h',1) RETURNING id")
+                .query(Long.class).single();
+        insert(board, "User LED Indicators RGBLED0_RED PTA29 Red Active High " + "x ".repeat(300), unit(3));
+        queryVec = unit(1); // 벡터로는 RTD 청크만 가깝다
+
+        var hits = search.search("RED LED 토글");
+        assertTrue(hits.stream().anyMatch(h -> h.documentName().startsWith("S32K312EVB")), "보드 자료가 결과에 포함");
+    }
 }
