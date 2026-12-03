@@ -43,7 +43,8 @@ public class GemmaLlmClient implements LlmClient {
 
     @Override
     public String chat(List<Message> messages) {
-        var body = Map.of("model", model, "messages", messages);
+        // temperature 0: 같은 질문에 같은 검색어·답이 나와야 근거가 흔들리지 않는다 (기본값이면 매번 다른 근거를 고른다).
+        var body = Map.of("model", model, "messages", messages, "temperature", 0);
         for (int attempt = 0; ; attempt++) {
             try {
                 Response r = http.post().uri("/v1/chat/completions").body(body).retrieve().body(Response.class);
