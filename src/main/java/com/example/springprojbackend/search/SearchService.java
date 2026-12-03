@@ -26,6 +26,8 @@ public class SearchService {
     public static final int TOP_K = 8; // 5개면 IOMUX·RTD 청크가 자리를 채워 RM 근거가 밀려난다 (EVAL.md)
     static final int MAX_PER_DOC = 2;
     static final int RRF_K = 60;
+    // 보드 매뉴얼·IOMUX. 회로도는 텍스트로 뽑으면 핀 이름이 뒤섞인 덩어리라 키워드만 많이 걸려서 제외한다.
+    static final String BOARD_DOCS = "^S32K312(EVB-Q172-HW|_IOMUX)";
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}_]+");
     private static final Pattern ASCII_WORD = Pattern.compile("[a-z0-9_]+");
 
@@ -62,7 +64,10 @@ public class SearchService {
                 || vector.stream().anyMatch(h -> h.similarity() >= minSimilarity);
         if (!grounded) return List.of();
         // 영문 재작성은 벡터·키워드 양쪽에 쓴다(한국어 "해상도"가 영문 RM의 "resolution"과 일치하도록).
-        return withAlt ? rrf(List.of(vector, keyword, vector(emb.get(1)), keyword(alt))) : rrf(vector, keyword);
+        // 핀·회로 정보는 이 보드 자료가 정답이다. RTD·예제(S32K344 보드)에 밀려 후보에서 빠지지 않게 따로 찾는다.
+        List<Hit> board = keyword(withAlt ? alt : query, BOARD_DOCS);
+        return withAlt ? rrf(List.of(vector, keyword, vector(emb.get(1)), keyword(alt), board))
+                : rrf(List.of(vector, keyword, board));
     }
 
     /** "PTA0는" → "pta0". 영문+숫자가 섞이거나 '_'가 있는 단어(핀·부품·함수 이름). */
@@ -99,11 +104,15 @@ public class SearchService {
     }
 
     private List<Hit> keyword(String query) {
+        return keyword(query, "");
+    }
+
+    private List<Hit> keyword(String query, String docName) {
         String tsq = toTsQuery(query);
         return tsq.isEmpty() ? List.of() : jdbc.sql(SELECT + JOIN
-                        + "WHERE c.content_tsv @@ to_tsquery('simple', ?) "
+                        + "WHERE c.content_tsv @@ to_tsquery('simple', ?) AND d.name ~ ? "
                         + "ORDER BY ts_rank(c.content_tsv, to_tsquery('simple', ?)) DESC LIMIT " + CANDIDATES)
-                .params(tsq, tsq)
+                .params(tsq, docName, tsq)
                 .query((rs, i) -> new Hit(rs.getLong(1), rs.getString(2), rs.getString(3),
                         (Integer) rs.getObject(4), rs.getString(5), null))
                 .list();
