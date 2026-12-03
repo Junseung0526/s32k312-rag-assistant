@@ -40,13 +40,15 @@ public class ExtraController {
         return ResponseEntity.ok(Map.of("status", "success", "id", String.valueOf(id)));
     }
 
-    // 최근 질문·답변 기록
+    // 최근 질문·답변 기록 (사용자 질문이 담겨 있어 JWT 필요). 질문마다 대화를 새로 만들어 대화당 user·assistant가 하나씩이다.
     @GetMapping("/history")
-    public Map<String, Object> history(@RequestParam(defaultValue = "10") int limit) {
+    public ResponseEntity<Map<String, Object>> history(@RequestHeader(value = "Authorization", required = false) String token,
+                                                       @RequestParam(defaultValue = "10") int limit) {
+        if (!auth.authorized(token)) return DocumentController.error(HttpStatus.UNAUTHORIZED, "토큰에 오류가 있습니다.");
         List<Map<String, Object>> rows = jdbc.sql("""
                 SELECT q.content AS query, a.content AS answer, a.created_at::text AS "createdAt"
                 FROM message a JOIN message q ON q.conversation_id = a.conversation_id AND q.role = 'user'
-                WHERE a.role = 'assistant' ORDER BY a.id DESC LIMIT ?""").param(limit).query().listOfRows();
-        return Map.of("status", "success", "history", rows);
+                WHERE a.role = 'assistant' ORDER BY a.id DESC LIMIT ?""").param(Math.clamp(limit, 1, 100)).query().listOfRows();
+        return ResponseEntity.ok(Map.of("status", "success", "history", rows));
     }
 }
