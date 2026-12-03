@@ -20,10 +20,12 @@ class HttpClientRetryTest {
 
     HttpServer server;
     AtomicInteger calls = new AtomicInteger();
+    volatile String lastBody;
 
     String start(int... statuses) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", ex -> {
+            lastBody = new String(ex.getRequestBody().readAllBytes());
             int i = calls.getAndIncrement();
             int st = i < statuses.length ? statuses[i] : 200;
             String body = ex.getRequestURI().getPath().contains("embeddings")
@@ -74,6 +76,7 @@ class HttpClientRetryTest {
     @Test
     void llmParsesAnswerAndRetriesOn502() throws Exception {
         assertEquals("ok", llm(start(502)).chat(List.of(new LlmClient.Message("user", "hi"))));
+        assertTrue(lastBody.contains("\"temperature\":0"), "같은 질문에 같은 답이 나오도록 temperature 0으로 보낸다");
         assertEquals(2, calls.get());
     }
 
