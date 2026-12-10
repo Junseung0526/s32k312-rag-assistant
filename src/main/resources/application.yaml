@@ -27,7 +27,7 @@ app:
     timeout: 50s
   embedding:
     url: ${EMBEDDING_URL:http://aisw.kbasin.com/v1/embeddings}
-    timeout: 10s
+    timeout: 30s # 임베딩 서버가 붐비면 한 번에 8~10초 걸린다
     document-timeout: 120s
   rag:
     min-similarity: ${RAG_MIN_SIMILARITY:0.5}
