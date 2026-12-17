@@ -27,6 +27,7 @@ class ExtraControllerTest {
         long id = jdbc.sql("INSERT INTO document(name, content_hash, index_version, size) VALUES ('a.md','h',1,5) RETURNING id")
                 .query(Long.class).single();
 
+        mvc.perform(get("/api/v1/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
         mvc.perform(get("/api/v1/documents")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.documents[0].filename").value("a.md"))
                 .andExpect(jsonPath("$.documents[0].chunks").value(0));
