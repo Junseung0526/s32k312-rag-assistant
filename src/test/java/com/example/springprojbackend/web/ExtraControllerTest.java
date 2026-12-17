@@ -38,6 +38,8 @@ class ExtraControllerTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(String.valueOf(id)));
         mvc.perform(delete("/api/v1/document/" + id).header("Authorization", "Bearer " + ControllerTest.TOKEN))
                 .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/v1/document/abc").header("Authorization", "Bearer " + ControllerTest.TOKEN))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.status").value("error"));
         mvc.perform(get("/api/v1/history")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/history").param("limit", "100000").header("Authorization", "Bearer " + ControllerTest.TOKEN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("success"));
