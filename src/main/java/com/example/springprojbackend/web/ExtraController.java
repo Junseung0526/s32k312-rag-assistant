@@ -21,6 +21,14 @@ public class ExtraController {
     }
 
     // 문서 목록
+    record About(String version, @com.fasterxml.jackson.annotation.JsonProperty("author name") String authorName,
+                 @com.fasterxml.jackson.annotation.JsonProperty("author id") String authorId) {}
+
+    @GetMapping("/about")
+    public About about() {
+        return new About("0.1.1", "김준승", "22260018");
+    }
+
     // DB까지 살아 있는지 본다 (DB가 죽으면 예외 → 500).
     @GetMapping("/health")
     public Map<String, Object> health() {
