@@ -21,6 +21,12 @@ public class ExtraController {
     }
 
     // 문서 목록
+    // DB까지 살아 있는지 본다 (DB가 죽으면 예외 → 500).
+    @GetMapping("/health")
+    public Map<String, Object> health() {
+        return Map.of("status", "UP", "documents", jdbc.sql("SELECT count(*) FROM document").query(Long.class).single());
+    }
+
     @GetMapping("/documents")
     public Map<String, Object> documents() {
         List<Map<String, Object>> docs = jdbc.sql("""
