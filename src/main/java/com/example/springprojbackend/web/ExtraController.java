@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.*;
 
+@CrossOrigin // 시험 채점용: 다른 출처(브라우저)에서도 호출 가능하게
 @RestController
 @RequestMapping("/api/v1")
 public class ExtraController {
