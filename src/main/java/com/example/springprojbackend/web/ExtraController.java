@@ -21,7 +21,6 @@ public class ExtraController {
         this.auth = auth;
     }
 
-    // 문서 목록
     record About(String version, @com.fasterxml.jackson.annotation.JsonProperty("author name") String authorName,
                  @com.fasterxml.jackson.annotation.JsonProperty("author id") String authorId) {}
 
@@ -36,6 +35,7 @@ public class ExtraController {
         return Map.of("status", "UP", "documents", jdbc.sql("SELECT count(*) FROM document").query(Long.class).single());
     }
 
+    // 문서 목록
     @GetMapping("/documents")
     public Map<String, Object> documents() {
         List<Map<String, Object>> docs = jdbc.sql("""
