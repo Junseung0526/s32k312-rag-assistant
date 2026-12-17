@@ -27,6 +27,8 @@ class ExtraControllerTest {
         long id = jdbc.sql("INSERT INTO document(name, content_hash, index_version, size) VALUES ('a.md','h',1,5) RETURNING id")
                 .query(Long.class).single();
 
+        mvc.perform(get("/api/v1/about")).andExpect(status().isOk())
+                .andExpect(content().json("{\"version\":\"0.1.1\",\"author name\":\"김준승\",\"author id\":\"22260018\"}", org.springframework.test.json.JsonCompareMode.STRICT));
         mvc.perform(get("/api/v1/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
         mvc.perform(get("/api/v1/documents")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.documents[0].filename").value("a.md"))
