@@ -62,11 +62,13 @@ public class DocumentController {
 
         byte[] data = file.getBytes();
         long id = indexing.reserve(name, data.length);
-        // 임베딩이 느려(수십 초~) 응답 시간 제한(Cloudflare ~100초)을 넘길 수 있어 색인은 비동기로 처리한다.
-        async.submit(() -> {
+        // 업로드 직후 바로 질의해도 답하도록 색인 완료까지 기다린다. 단 Cloudflare 응답 제한(~100초) 전에는 응답하고 나머지는 뒤에서 계속한다.
+        var done = async.submit(() -> {
             try { indexing.index(name, data); }
             catch (Throwable e) { log.warn("색인 실패 {}: {}", name, e.toString()); } // Error도 잡아야 비동기 실패가 조용히 묻히지 않는다
         });
+        try { done.get(90, java.util.concurrent.TimeUnit.SECONDS); }
+        catch (java.util.concurrent.TimeoutException e) { log.info("색인이 90초를 넘어 비동기로 계속: {}", name); }
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "success");
