@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.springprojbackend.chat.RagService;
 
+@CrossOrigin // 시험 채점용: 다른 출처(브라우저)에서도 호출 가능하게
 @RestController
 @RequestMapping("/api/v1")
 public class QueryController {
